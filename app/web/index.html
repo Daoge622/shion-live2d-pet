@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title></title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent !important;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: "Microsoft YaHei UI", "PingFang SC", "Hiragino Sans GB", "Segoe UI", sans-serif;
+    }
+
+    #live2d-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      background: transparent !important;
+      z-index: 1;
+    }
+
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      background: transparent !important;
+      z-index: 2;
+    }
+
+    /* ===== 顶置二次元樱粉毛玻璃双语字幕气泡（无 backdrop-filter，杜绝 Win11 透明窗体 DWM 残留框） ===== */
+    #speech-bubble {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translate(-50%, -6px) scale(0.96);
+      width: min(90vw, 348px);
+      padding: 9px 13px 10px;
+      border-radius: 17px;
+      background: linear-gradient(150deg, rgba(255, 253, 254, 0.97), rgba(255, 241, 247, 0.95));
+      border: 1.2px solid rgba(242, 146, 182, 0.62);
+      box-shadow:
+        0 8px 20px rgba(160, 74, 114, 0.18),
+        0 1px 0 rgba(255, 255, 255, 0.9) inset;
+      color: #462b39;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.24s;
+      z-index: 20;
+    }
+
+    #speech-bubble::after {
+      content: "";
+      position: absolute;
+      bottom: -6px;
+      left: 50%;
+      width: 11px;
+      height: 11px;
+      transform: translateX(-50%) rotate(45deg);
+      background: rgba(255, 241, 247, 0.96);
+      border-right: 1px solid rgba(242, 146, 182, 0.62);
+      border-bottom: 1px solid rgba(242, 146, 182, 0.62);
+      border-radius: 0 0 3px 0;
+    }
+
+    #speech-bubble.is-visible {
+      opacity: 1;
+      visibility: visible;
+      transform: translate(-50%, 0) scale(1);
+      transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+    }
+
+    .bubble-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+      font-size: 11px;
+      color: #9b6a82;
+    }
+
+    #bubble-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 600;
+      min-width: 0;
+    }
+
+    #bubble-badge span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .badge-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 7px;
+      border-radius: 999px;
+      background: rgba(248, 158, 192, 0.24);
+      color: #c6487b;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      flex-shrink: 0;
+    }
+
+    .badge-tag.is-orig {
+      background: linear-gradient(135deg, rgba(255, 206, 120, 0.36), rgba(255, 146, 188, 0.32));
+      color: #a95119;
+    }
+
+    #bubble-wave {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2.5px;
+      height: 14px;
+      opacity: 0.3;
+      transition: opacity 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    #speech-bubble.is-speaking #bubble-wave {
+      opacity: 1;
+    }
+
+    #bubble-wave span {
+      display: block;
+      width: 3px;
+      height: 3px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #ff7eb3, #e64980);
+      transition: height 0.06s linear;
+    }
+
+    #bubble-zh {
+      font-size: 13.5px;
+      line-height: 1.5;
+      font-weight: 600;
+      color: #3f2433;
+      word-break: break-word;
+    }
+
+    #bubble-ja {
+      margin-top: 3px;
+      font-size: 11px;
+      line-height: 1.42;
+      color: #8c6a7d;
+      word-break: break-word;
+    }
+
+    /* ===== 番茄钟轻量倒计时药丸（仅在计时时显示，极简不挡画面） ===== */
+    #pomo-pill {
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%) translateY(8px);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(255, 249, 252, 0.96);
+      border: 1px solid rgba(244, 148, 184, 0.58);
+      box-shadow: 0 4px 12px rgba(176, 86, 126, 0.18);
+      color: #b53f70;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 22;
+    }
+
+    #pomo-pill.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    body.menu-open #pomo-pill {
+      opacity: 0 !important;
+      pointer-events: none !important;
+    }
+
+    /* ===== 高颜值樱粉琉璃右键菜单面板（右键唤起，平时 100% 隐形） ===== */
+    #pet-menu {
+      position: fixed;
+      left: 50%;
+      bottom: 14px;
+      transform: translate(-50%, 12px) scale(0.95);
+      width: min(92vw, 336px);
+      max-height: min(66vh, 424px);
+      display: flex;
+      flex-direction: column;
+      border-radius: 20px;
+      background: linear-gradient(160deg, rgba(255, 253, 254, 0.98), rgba(255, 241, 247, 0.97));
+      border: 1.2px solid rgba(244, 148, 185, 0.62);
+      box-shadow:
+        0 14px 32px rgba(128, 48, 88, 0.24),
+        0 1px 0 rgba(255, 255, 255, 0.92) inset;
+      color: #462b39;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.22s;
+      z-index: 40;
+      overflow: hidden;
+    }
+
+    #pet-menu.is-open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translate(-50%, 0) scale(1);
+      transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0s;
+    }
+
+    .menu-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 11px 13px 9px;
+      background: linear-gradient(135deg, rgba(255, 224, 238, 0.48), rgba(255, 245, 250, 0.2));
+      border-bottom: 1px solid rgba(244, 158, 190, 0.28);
+      flex-shrink: 0;
+    }
+
+    .menu-head-left {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+
+    .menu-back {
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(236, 128, 170, 0.45);
+      background: rgba(255, 255, 255, 0.85);
+      color: #b43f71;
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .menu-back:hover {
+      background: #ffe3f0;
+    }
+
+    .menu-title-wrap {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    #menu-title {
+      font-size: 13px;
+      font-weight: 800;
+      color: #b3386d;
+      letter-spacing: 0.2px;
+    }
+
+    #menu-subtitle {
+      font-size: 10.5px;
+      color: #93647b;
+      margin-top: 1px;
+    }
+
+    #menu-close {
+      width: 24px;
+      height: 24px;
+      border: none;
+      border-radius: 999px;
+      background: rgba(244, 158, 190, 0.22);
+      color: #9a4f72;
+      font-size: 12px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    #menu-close:hover {
+      background: rgba(244, 158, 190, 0.42);
+    }
+
+    #menu-body {
+      padding: 10px 12px 12px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    #menu-body::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    #menu-body::-webkit-scrollbar-thumb {
+      background: rgba(235, 136, 174, 0.48);
+      border-radius: 999px;
+    }
+
+    #menu-body::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    /* 主菜单快捷行动卡片 */
+    .quick-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 7px;
+      margin-bottom: 10px;
+    }
+
+    .quick-card {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 10px;
+      border-radius: 13px;
+      border: 1px solid rgba(244, 154, 189, 0.42);
+      background: rgba(255, 255, 255, 0.8);
+      color: #4b2b3c;
+      text-align: left;
+      cursor: pointer;
+      transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .quick-card:hover {
+      background: linear-gradient(135deg, rgba(255, 232, 243, 0.95), rgba(255, 246, 250, 0.95));
+      border-color: #ec5790;
+      transform: translateY(-1px);
+      box-shadow: 0 5px 14px rgba(236, 87, 144, 0.18);
+    }
+
+    .quick-card.is-hero {
+      background: linear-gradient(135deg, #ff89b8, #ec5790);
+      border-color: transparent;
+      color: #ffffff;
+      box-shadow: 0 6px 16px rgba(236, 87, 144, 0.3);
+    }
+
+    .quick-card.is-hero:hover {
+      background: linear-gradient(135deg, #ff7ab0, #e24783);
+    }
+
+    .quick-icon {
+      font-size: 17px;
+      line-height: 1;
+      flex-shrink: 0;
+    }
+
+    .quick-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .quick-title {
+      font-size: 12px;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+
+    .quick-sub {
+      font-size: 10px;
+      opacity: 0.78;
+      margin-top: 1px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 分组卡片 */
+    .menu-section {
+      padding: 8px 10px;
+      margin-bottom: 8px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.62);
+      border: 1px solid rgba(244, 158, 190, 0.28);
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: #5e394c;
+    }
+
+    .setting-row + .setting-row {
+      margin-top: 7px;
+      padding-top: 7px;
+      border-top: 1px dashed rgba(244, 158, 190, 0.28);
+    }
+
+    .vol-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .vol-mute-btn {
+      width: 26px;
+      height: 26px;
+      border-radius: 999px;
+      border: 1px solid rgba(244, 158, 190, 0.42);
+      background: rgba(255, 255, 255, 0.85);
+      cursor: pointer;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    #menu-vol {
+      flex: 1;
+      accent-color: #ec5790;
+      height: 4px;
+      cursor: pointer;
+    }
+
+    .vol-pct {
+      font-size: 11px;
+      font-weight: 700;
+      color: #b43c70;
+      width: 34px;
+      text-align: right;
+    }
+
+    .mini-toggle {
+      padding: 2px 9px;
+      border-radius: 999px;
+      border: 1px solid rgba(235, 136, 174, 0.46);
+      background: rgba(255, 255, 255, 0.78);
+      color: #8f5a74;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .mini-toggle.is-on {
+      background: linear-gradient(135deg, #ff87b7, #ec5790);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    .pace-group {
+      display: inline-flex;
+      gap: 4px;
+    }
+
+    .pace-btn {
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(235, 136, 174, 0.42);
+      background: rgba(255, 255, 255, 0.78);
+      color: #8f5a74;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .pace-btn.is-on {
+      background: linear-gradient(135deg, #ff87b7, #ec5790);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    /* 双列开关芯片 */
+    .chip-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .chip-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 9px;
+      border-radius: 11px;
+      border: 1px solid rgba(244, 158, 190, 0.34);
+      background: rgba(255, 255, 255, 0.72);
+      color: #633c50;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .chip-toggle:hover {
+      border-color: #ec5790;
+    }
+
+    .chip-toggle.is-on {
+      background: rgba(255, 224, 238, 0.72);
+      border-color: rgba(236, 87, 144, 0.58);
+      color: #b03368;
+    }
+
+    .chip-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(180, 130, 155, 0.35);
+    }
+
+    .chip-toggle.is-on .chip-dot {
+      background: #ec5790;
+      box-shadow: 0 0 6px rgba(236, 87, 144, 0.65);
+    }
+
+    /* 底部操作行 */
+    .menu-footer-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .foot-btn {
+      flex: 1;
+      padding: 7px 8px;
+      border-radius: 11px;
+      border: 1px solid rgba(244, 158, 190, 0.36);
+      background: rgba(255, 255, 255, 0.75);
+      color: #6b4358;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .foot-btn:hover {
+      background: #ffe6f2;
+      color: #b43c70;
+    }
+
+    .foot-btn.is-quit {
+      background: rgba(244, 118, 156, 0.14);
+      border-color: rgba(236, 87, 144, 0.35);
+      color: #c23368;
+    }
+
+    .foot-btn.is-quit:hover {
+      background: #ec5790;
+      color: #fff;
+    }
+
+    /* ===== 语音宝库子页（搜索 + 6大分类药丸） ===== */
+    .voice-search-wrap {
+      margin-bottom: 7px;
+    }
+
+    #voice-search {
+      width: 100%;
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(244, 152, 186, 0.5);
+      background: rgba(255, 255, 255, 0.86);
+      color: #462b39;
+      font-size: 11.5px;
+      outline: none;
+    }
+
+    #voice-search:focus {
+      border-color: #ec5790;
+      box-shadow: 0 0 0 2px rgba(236, 87, 144, 0.16);
+    }
+
+    .cat-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 8px;
+    }
+
+    .cat-tab {
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(244, 158, 190, 0.4);
+      background: rgba(255, 255, 255, 0.75);
+      color: #7c4d64;
+      font-size: 10.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .cat-tab.is-active {
+      background: linear-gradient(135deg, #ff89b8, #ec5790);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    .voice-item {
+      width: 100%;
+      text-align: left;
+      padding: 7px 9px;
+      margin-bottom: 5px;
+      border-radius: 11px;
+      border: 1px solid rgba(244, 158, 190, 0.3);
+      background: rgba(255, 255, 255, 0.76);
+      color: #4a2d3d;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .voice-item:hover {
+      background: rgba(255, 236, 245, 0.94);
+      border-color: rgba(236, 93, 150, 0.58);
+    }
+
+    .voice-item.is-playing {
+      background: linear-gradient(135deg, rgba(255, 214, 232, 0.9), rgba(255, 235, 243, 0.94));
+      border-color: #ec5790;
+    }
+
+    .voice-item-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .voice-title {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #b43c70;
+    }
+
+    .voice-pill-orig {
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 192, 105, 0.34);
+      color: #a95119;
+      font-size: 10px;
+      font-weight: 700;
+    }
+
+    .voice-sub {
+      margin-top: 2px;
+      font-size: 11px;
+      line-height: 1.38;
+      color: #775567;
+    }
+
+    .empty-hint {
+      text-align: center;
+      padding: 20px 8px;
+      font-size: 11.5px;
+      color: #9a6d83;
+    }
+
+    /* 表情网格 */
+    .expr-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .expr-btn {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      border: 1px solid rgba(244, 158, 190, 0.34);
+      background: rgba(255, 255, 255, 0.78);
+      color: #4d3040;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .expr-btn:hover {
+      background: rgba(255, 235, 245, 0.94);
+      border-color: rgba(236, 93, 150, 0.55);
+    }
+
+    .expr-btn.is-active {
+      background: linear-gradient(135deg, #ff8ab8, #ec5790);
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(236, 87, 144, 0.32);
+    }
+
+    .expr-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 999px;
+      flex-shrink: 0;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.65);
+    }
+
+    .drawer-tip {
+      margin-top: 9px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #8f677c;
+      text-align: center;
+    }
+
+    /* 番茄钟子页 */
+    .pomo-clock-box {
+      text-align: center;
+      padding: 9px 6px 11px;
+      margin-bottom: 9px;
+      border-radius: 13px;
+      background: rgba(255, 226, 239, 0.45);
+    }
+
+    .pomo-clock {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      color: #c23c74;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pomo-status {
+      margin-top: 2px;
+      font-size: 11px;
+      color: #82556b;
+    }
+
+    .pomo-presets {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .pomo-preset-btn {
+      padding: 8px 6px;
+      border-radius: 11px;
+      border: 1px solid rgba(244, 158, 190, 0.4);
+      background: rgba(255, 255, 255, 0.8);
+      color: #553145;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .pomo-preset-btn:hover {
+      background: rgba(255, 232, 243, 0.96);
+      border-color: #ec5790;
+      color: #b43c70;
+    }
+
+    .pomo-preset-btn.is-demo {
+      background: rgba(255, 245, 224, 0.88);
+      border-color: rgba(244, 186, 112, 0.55);
+      color: #9e571c;
+    }
+
+    .pomo-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .pomo-act-btn {
+      flex: 1;
+      padding: 7px 10px;
+      border-radius: 10px;
+      border: none;
+      background: linear-gradient(135deg, #ff8ab8, #ec5790);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .pomo-act-btn.is-danger {
+      background: rgba(180, 120, 145, 0.24);
+      color: #7c405c;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="live2d-canvas"></canvas>
+  <canvas id="fx-canvas"></canvas>
+
+  <!-- 顶置双语字幕气泡（仅说话时出现） -->
+  <div id="speech-bubble" role="status" aria-live="polite">
+    <div class="bubble-header">
+      <div id="bubble-badge"><span class="badge-tag">🌸 诗音</span></div>
+      <div id="bubble-wave" aria-hidden="true"><span></span><span></span><span></span></div>
+    </div>
+    <div id="bubble-zh"></div>
+    <div id="bubble-ja"></div>
+  </div>
+
+  <!-- 番茄钟运行中轻量药丸（不计时时完全隐形） -->
+  <button id="pomo-pill" class="pet-ui-interactive" title="点击打开诗音番茄钟">
+    <span id="pomo-pill-time">🍅 25:00</span>
+  </button>
+
+  <!-- 樱粉毛玻璃右键菜单面板（右键点击诗音呼出，平时完全隐形） -->
+  <div id="pet-menu" class="pet-ui-interactive">
+    <div class="menu-head">
+      <div class="menu-head-left">
+        <button id="menu-back" class="menu-back" style="display:none">‹ 返回</button>
+        <div class="menu-title-wrap">
+          <div id="menu-title">🌸 诗音 Shion</div>
+          <div id="menu-subtitle">今日陪伴 · 摸头 0 · 对话 0 · 专注 0</div>
+        </div>
+      </div>
+      <button id="menu-close" title="收起菜单 (Esc)">✕</button>
+    </div>
+    <div id="menu-body"></div>
+  </div>
+
+  <script src="./asterisk-runtime.js"></script>
+</body>
+</html>

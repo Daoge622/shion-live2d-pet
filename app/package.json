@@ -1,0 +1,7 @@
+{
+  "name": "asterisk-live2d-pet",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Asterisk 花环少女 · 独立 42 层 WebGL2 透明桌宠",
+  "main": "main.cjs"
+}

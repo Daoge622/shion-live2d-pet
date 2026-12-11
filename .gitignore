@@ -1,0 +1,11 @@
+node_modules/
+release/
+release-staging/
+dist/
+*.exe
+*.zip
+*.mp4
+*.wav
+*.log
+.DS_Store
+Thumbs.db
